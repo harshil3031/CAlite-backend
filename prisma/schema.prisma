@@ -1,0 +1,115 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Firm {
+  id               String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name             String            @db.VarChar(200)
+  nameLower        String            @unique(map: "uq_firms_name_lower") @default(dbgenerated()) @map("name_lower") @db.VarChar(200)
+  contactEmail     String?           @map("contact_email") @db.VarChar(255)
+  phone            String?           @db.VarChar(15)
+  subscriptionTier String            @default("trial") @map("subscription_tier") @db.VarChar(20)
+  trialEndsAt      DateTime?         @map("trial_ends_at") @db.Timestamptz
+  status           String            @default("active") @db.VarChar(20)
+  invoicePrefix    String            @map("invoice_prefix") @db.VarChar(10)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  users            User[]
+  userDeviceTokens UserDeviceToken[]
+
+  @@index([status], map: "idx_firms_status")
+  @@index([subscriptionTier, status], map: "idx_firms_subscription")
+  @@map("firms")
+}
+
+model User {
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId              String?              @map("firm_id") @db.Uuid
+  firm                Firm?                @relation(fields: [firmId], references: [id])
+  email               String               @unique @db.VarChar(255)
+  fullName            String               @map("full_name") @db.VarChar(200)
+  passwordHash        String               @map("password_hash") @db.VarChar(255)
+  role                String               @db.VarChar(20)
+  isActive            Boolean              @default(true) @map("is_active")
+  tokenVersion        BigInt               @default(0) @map("token_version")
+  totpSecret          String?              @map("totp_secret") @db.VarChar(255)
+  totpEnabled         Boolean              @default(false) @map("totp_enabled")
+  failedLoginAttempts Int                  @default(0) @map("failed_login_attempts")
+  lockedUntil         DateTime?            @map("locked_until") @db.Timestamptz
+  lastLoginAt         DateTime?            @map("last_login_at") @db.Timestamptz
+  isDeleted           Boolean              @default(false) @map("is_deleted")
+  deletedAt           DateTime?            @map("deleted_at") @db.Timestamptz
+  deletedById         String?              @map("deleted_by") @db.Uuid
+  deletedBy           User?                @relation("UserDeletedBy", fields: [deletedById], references: [id])
+  usersDeleted        User[]               @relation("UserDeletedBy")
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime             @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+  inviteTokens        InviteToken[]
+  userDeviceTokens    UserDeviceToken[]
+
+  @@index([email], map: "idx_users_email")
+  @@index([firmId, role], map: "idx_users_firm_role")
+  // Note: custom index idx_users_firm_id will be created via raw SQL to include 'WHERE is_deleted = false'
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique @map("token_hash") @db.VarChar(255)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  // Note: custom index idx_rt_user_active will be created via raw SQL
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique @map("token_hash") @db.VarChar(255)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("password_reset_tokens")
+}
+
+model InviteToken {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String   @unique @map("token_hash") @db.VarChar(255)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("invite_tokens")
+}
+
+model UserDeviceToken {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  firmId      String    @map("firm_id") @db.Uuid
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firm        Firm      @relation(fields: [firmId], references: [id])
+  deviceToken String    @unique @map("device_token") @db.VarChar(500)
+  platform    String    @db.VarChar(10)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz
+
+  @@index([userId], map: "idx_device_tokens_user")
+  @@map("user_device_tokens")
+}

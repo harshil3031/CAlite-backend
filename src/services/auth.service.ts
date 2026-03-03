@@ -1,0 +1,192 @@
+import bcrypt from 'bcryptjs';
+import * as authRepo from '../repositories/auth.repository.js';
+import { AppError } from '../utils/appError.js';
+import { generateAccessToken, generateRefreshToken, hashToken } from '../utils/token.utils.js';
+
+export const registerService = async (payload: any) => {
+    const { firm_name, full_name, email, password } = payload;
+
+    // 1. Check if email is taken
+    const existingUser = await authRepo.findUserByEmailAll(email);
+    if (existingUser) {
+        throw new AppError('DUPLICATE_ENTRY', 'Email is already registered.', 409, 'email');
+    }
+
+    // 2. Check if firm name is taken
+    const existingFirm = await authRepo.findFirmByNameLower(firm_name);
+    if (existingFirm) {
+        throw new AppError('DUPLICATE_ENTRY', 'Firm name is already registered.', 409, 'firm_name');
+    }
+
+    // 3. Prepare Firm Data
+    const trialEndsAt = new Date();
+    trialEndsAt.setDate(trialEndsAt.getDate() + 14);
+
+    // Take first 5 alphanumeric chars
+    const alphanumeric = firm_name.replace(/[^a-zA-Z0-9]/g, '');
+    const invoicePrefix = alphanumeric.substring(0, 5).toUpperCase() || 'FIRM1';
+
+    // 4. Hash password
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    // 5. Execute in transaction
+    const { user, firm } = await authRepo.createFirmAndAdmin(
+        {
+            name: firm_name,
+            contactEmail: email,
+            subscriptionTier: 'trial',
+            status: 'active',
+            trialEndsAt,
+            invoicePrefix,
+        },
+        {
+            email,
+            fullName: full_name,
+            passwordHash,
+            role: 'admin',
+        }
+    );
+
+    // 6. Generate Tokens
+    const tokenPayload = {
+        sub: user.id,
+        firmId: firm.id,
+        role: user.role,
+        tokenVersion: user.tokenVersion.toString(),
+    };
+
+    const accessToken = generateAccessToken(tokenPayload);
+    const refreshTokenData = generateRefreshToken();
+
+    // Save refresh token
+    await authRepo.storeRefreshToken(user.id, refreshTokenData.tokenHash, refreshTokenData.expiresAt);
+
+    return {
+        accessToken,
+        refreshTokenRaw: refreshTokenData.rawValue,
+        refreshTokenExpires: refreshTokenData.expiresAt,
+        user: {
+            id: user.id,
+            email: user.email,
+            fullName: user.fullName,
+            role: user.role,
+            firmId: firm.id,
+        },
+    };
+};
+
+export const loginService = async (payload: any) => {
+    const { email, password } = payload;
+
+    const user = await authRepo.findUserByEmailActive(email);
+    if (!user) {
+        throw new AppError('UNAUTHORIZED', 'Invalid email or password.', 401);
+    }
+
+    // Check locked status
+    if (user.lockedUntil && user.lockedUntil.getTime() > Date.now()) {
+        const remainingMins = Math.ceil((user.lockedUntil.getTime() - Date.now()) / 60000);
+        throw new AppError('UNAUTHORIZED', `Account locked. Try again after ${remainingMins} minutes.`, 401);
+    }
+
+    const isPasswordValid = await bcrypt.compare(password, user.passwordHash);
+
+    if (!isPasswordValid) {
+        const newAttempts = user.failedLoginAttempts + 1;
+        let lockedUntil = null;
+
+        if (newAttempts >= 5) {
+            lockedUntil = new Date();
+            lockedUntil.setMinutes(lockedUntil.getMinutes() + 15);
+        }
+
+        await authRepo.updateFailedLogin(user.id, newAttempts, lockedUntil);
+
+        if (lockedUntil) {
+            throw new AppError('UNAUTHORIZED', 'Account locked due to 5 failed attempts. Try again in 15 minutes.', 401);
+        }
+        throw new AppError('UNAUTHORIZED', 'Invalid email or password.', 401);
+    }
+
+    // Success login
+    await authRepo.resetLoginAttemptsAndSetLastLogin(user.id);
+
+    // Generate tokens
+    const tokenPayload = {
+        sub: user.id,
+        firmId: user.firmId,
+        role: user.role,
+        tokenVersion: user.tokenVersion.toString(),
+    };
+
+    const accessToken = generateAccessToken(tokenPayload);
+    const refreshTokenData = generateRefreshToken();
+
+    await authRepo.storeRefreshToken(user.id, refreshTokenData.tokenHash, refreshTokenData.expiresAt);
+
+    return {
+        accessToken,
+        refreshTokenRaw: refreshTokenData.rawValue,
+        refreshTokenExpires: refreshTokenData.expiresAt,
+        user: {
+            id: user.id,
+            email: user.email,
+            fullName: user.fullName,
+            role: user.role,
+            firmId: user.firmId,
+        },
+    };
+};
+
+export const refreshService = async (rawRefreshToken: string) => {
+    const tokenHash = hashToken(rawRefreshToken);
+
+    const storedToken = await authRepo.findValidRefreshToken(tokenHash);
+
+    if (!storedToken || storedToken.revoked) {
+        throw new AppError('UNAUTHORIZED', 'Invalid or revoked refresh token. Please login again.', 401);
+    }
+
+    if (storedToken.expiresAt.getTime() < Date.now()) {
+        throw new AppError('TOKEN_EXPIRED', 'Refresh token expired. Please login again.', 401);
+    }
+
+    const user = storedToken.user;
+    if (!user.isActive || user.isDeleted) {
+        throw new AppError('UNAUTHORIZED', 'Account is deactivated or deleted.', 401);
+    }
+
+    // Revoke old token
+    await authRepo.revokeRefreshToken(storedToken.id);
+
+    // Generate new tokens
+    const tokenPayload = {
+        sub: user.id,
+        firmId: user.firmId,
+        role: user.role,
+        tokenVersion: user.tokenVersion.toString(),
+    };
+
+    const accessToken = generateAccessToken(tokenPayload);
+    const newRefreshTokenData = generateRefreshToken();
+
+    await authRepo.storeRefreshToken(user.id, newRefreshTokenData.tokenHash, newRefreshTokenData.expiresAt);
+
+    return {
+        accessToken,
+        refreshTokenRaw: newRefreshTokenData.rawValue,
+        refreshTokenExpires: newRefreshTokenData.expiresAt,
+    };
+};
+
+export const logoutService = async (userId: string, rawRefreshToken?: string) => {
+    let tokenHash = null;
+    if (rawRefreshToken) {
+        tokenHash = hashToken(rawRefreshToken);
+    }
+    await authRepo.logoutSingleDevice(userId, tokenHash);
+};
+
+export const logoutAllService = async (userId: string) => {
+    await authRepo.logoutAllDevices(userId);
+};
