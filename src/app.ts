@@ -8,7 +8,11 @@ import { correlationIdMiddleware } from './middlewares/correlation.middleware.js
 import { globalErrorHandler } from './middlewares/error.middleware.js';
 import healthRoutes from './routes/health.route.js';
 import authRoutes from './routes/auth.routes.js';
-
+import clientRoutes from './routes/client.routes.js';
+import importRoutes from './routes/import.routes.js';
+import dashboardRoutes from './routes/dashboard.routes.js';
+import userRoutes from './routes/user.routes.js';
+import firmRoutes from './routes/firm.routes.js';
 const app: Application = express();
 
 // Security & Middlewares
@@ -42,6 +46,11 @@ app.use(correlationIdMiddleware);
 app.use(cookieParser());
 app.use('/health', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
+app.use('/api/v1/clients', clientRoutes);
+app.use('/api/v1/import', importRoutes);
+app.use('/api/v1/dashboard', dashboardRoutes);
+app.use('/api/v1/users', userRoutes);
+app.use('/api/v1/firms', firmRoutes);
 
 // Global Error Handler must be the last middleware
 app.use(globalErrorHandler);

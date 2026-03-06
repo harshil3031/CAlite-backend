@@ -14,6 +14,14 @@ const envSchema = z.object({
     JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
     JWT_EXPIRES_IN: z.string().default('24h'),
     REFRESH_TOKEN_EXPIRES_DAYS: z.string().default('30').transform((val) => parseInt(val, 10)),
+
+    // Email configs
+    FRONTEND_URL: z.string().url('FRONTEND_URL must be a valid URL'),
+    SENDGRID_API_KEY: z.string().optional(),
+    MAILTRAP_HOST: z.string().optional(),
+    MAILTRAP_PORT: z.string().optional().transform(v => v ? parseInt(v, 10) : undefined),
+    MAILTRAP_USER: z.string().optional(),
+    MAILTRAP_PASS: z.string().optional(),
 });
 
 type EnvVars = z.infer<typeof envSchema>;

@@ -2,6 +2,9 @@ import bcrypt from 'bcryptjs';
 import * as authRepo from '../repositories/auth.repository.js';
 import { AppError } from '../utils/appError.js';
 import { generateAccessToken, generateRefreshToken, hashToken } from '../utils/token.utils.js';
+import crypto from 'crypto';
+import { emailService } from '../utils/emailService.js';
+import { env } from '../config/env.js';
 
 export const registerService = async (payload: any) => {
     const { firm_name, full_name, email, password } = payload;
@@ -189,4 +192,42 @@ export const logoutService = async (userId: string, rawRefreshToken?: string) =>
 
 export const logoutAllService = async (userId: string) => {
     await authRepo.logoutAllDevices(userId);
+};
+
+export const forgotPasswordService = async (email: string) => {
+    // 1. Find user (must not be deleted)
+    const user = await authRepo.findUserByEmailAll(email);
+    if (!user || user.isDeleted) {
+        // Return anyway (no enumeration)
+        return;
+    }
+
+    // 2. Generate token
+    const rawToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+    // 3. Store in DB (expires in 30 mins)
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+    await authRepo.createPasswordResetToken(user.id, tokenHash, expiresAt);
+
+    // 4. Send email
+    const resetLink = `${env.FRONTEND_URL}/reset-password?token=${rawToken}`;
+    await emailService.sendPasswordResetEmail(user.email, resetLink);
+};
+
+export const resetPasswordService = async (payload: any) => {
+    const { token, new_password } = payload;
+
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const resetTokenRecord = await authRepo.findPasswordResetToken(tokenHash);
+
+    if (!resetTokenRecord || resetTokenRecord.used || resetTokenRecord.expiresAt.getTime() < Date.now()) {
+        throw new AppError('BAD_REQUEST', 'Invalid or expired reset link.', 400);
+    }
+
+    // Hash new password
+    const newPasswordHash = await bcrypt.hash(new_password, 12);
+
+    // Reset password (handles transaction, token marking, user update, and session invalidation via token_version increment)
+    await authRepo.resetPassword(resetTokenRecord.userId, resetTokenRecord.id, newPasswordHash);
 };

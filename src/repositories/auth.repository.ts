@@ -170,3 +170,40 @@ export const logoutAllDevices = async (userId: string) => {
         });
     });
 };
+
+export const createPasswordResetToken = async (userId: string, tokenHash: string, expiresAt: Date) => {
+    return await apiDb.passwordResetToken.create({
+        data: {
+            userId,
+            tokenHash,
+            expiresAt,
+            used: false,
+        },
+    });
+};
+
+export const findPasswordResetToken = async (tokenHash: string) => {
+    return await apiDb.passwordResetToken.findFirst({
+        where: { tokenHash },
+        include: { user: true },
+    });
+};
+
+export const resetPassword = async (userId: string, tokenId: string, newPasswordHash: string) => {
+    return await apiDb.$transaction(async (tx: Prisma.TransactionClient) => {
+        // Mark token as used
+        await tx.passwordResetToken.update({
+            where: { id: tokenId },
+            data: { used: true },
+        });
+
+        // Update password and increment token_version to invalidate existing sessions
+        await tx.user.update({
+            where: { id: userId },
+            data: {
+                passwordHash: newPasswordHash,
+                tokenVersion: { increment: 1 }
+            },
+        });
+    });
+};
