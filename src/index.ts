@@ -3,6 +3,7 @@ import { env } from './config/env.js';
 import { connectDb } from './repositories/prisma.client.js';
 import { connectRedis } from './repositories/redis.client.js';
 import { logger } from './utils/logger.js';
+import { initImportWorker } from './jobs/csvImport.job.js';
 
 const startServer = async () => {
     try {
@@ -12,7 +13,11 @@ const startServer = async () => {
         // 2. Connect to Redis
         await connectRedis();
 
-        // 3. Start Express server
+        // 3. Start Bull Queue Workers
+        initImportWorker();
+        logger.info('Background workers initialized');
+
+        // 4. Start Express server
         const port = env.PORT || 4000;
         app.listen(port, () => {
             logger.info(`Server is running in ${env.NODE_ENV} mode on port ${port}`);

@@ -22,6 +22,7 @@ model Firm {
 
   users            User[]
   userDeviceTokens UserDeviceToken[]
+  clients          Client[]
 
   @@index([status], map: "idx_firms_status")
   @@index([subscriptionTier, status], map: "idx_firms_subscription")
@@ -55,6 +56,10 @@ model User {
   passwordResetTokens PasswordResetToken[]
   inviteTokens        InviteToken[]
   userDeviceTokens    UserDeviceToken[]
+  clientsCreated      Client[]             @relation("ClientCreatedBy")
+  clientsUpdated      Client[]             @relation("ClientUpdatedBy")
+  clientsDeactivated  Client[]             @relation("ClientDeactivatedBy")
+  clientsDeleted      Client[]             @relation("ClientDeletedBy")
 
   @@index([email], map: "idx_users_email")
   @@index([firmId, role], map: "idx_users_firm_role")
@@ -112,4 +117,35 @@ model UserDeviceToken {
 
   @@index([userId], map: "idx_device_tokens_user")
   @@map("user_device_tokens")
+}
+
+model Client {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId          String    @map("firm_id") @db.Uuid
+  firm            Firm      @relation(fields: [firmId], references: [id])
+  pan             String    @db.VarChar(10)
+  entityType      String    @map("entity_type") @db.VarChar(20)
+  gstin           String?   @db.VarChar(15)
+  fullName        String    @map("full_name") @db.VarChar(200)
+  mobile          String?   @db.VarChar(15)
+  email           String?   @db.VarChar(255)
+  address         String?   @db.Text
+  isActive        Boolean   @default(true) @map("is_active")
+  deactivatedAt   DateTime? @map("deactivated_at") @db.Timestamptz
+  deactivatedById String?   @map("deactivated_by") @db.Uuid
+  deactivatedBy   User?     @relation("ClientDeactivatedBy", fields: [deactivatedById], references: [id])
+  createdById     String    @map("created_by") @db.Uuid
+  createdBy       User      @relation("ClientCreatedBy", fields: [createdById], references: [id])
+  updatedById     String?   @map("updated_by") @db.Uuid
+  updatedBy       User?     @relation("ClientUpdatedBy", fields: [updatedById], references: [id])
+  isDeleted       Boolean   @default(false) @map("is_deleted")
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz
+  deletedById     String?   @map("deleted_by") @db.Uuid
+  deletedBy       User?     @relation("ClientDeletedBy", fields: [deletedById], references: [id])
+  importBatchId   String?   @map("import_batch_id") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([firmId, pan], map: "uq_firm_pan")
+  @@map("clients")
 }
