@@ -107,6 +107,7 @@ export const updateTemplateSchema = z.object({
     notes: z.string().optional(),
     effective_from: z.string().optional(),
     is_active: z.boolean().optional(),
+    change_description: z.string().min(1, 'Change description is required when updating a template'),
 });
 
 /**

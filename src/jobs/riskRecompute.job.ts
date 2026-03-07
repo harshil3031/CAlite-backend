@@ -65,7 +65,7 @@ export function scheduleRiskRecompute(): void {
                         totalEvaluated += stats.evaluated;
                         totalUpdated += stats.updated;
                         totalUnchanged += stats.unchanged;
-                        
+
                         logger.info('Risk recompute completed for firm', {
                             firmId,
                             ...stats,
@@ -95,7 +95,7 @@ export function scheduleRiskRecompute(): void {
 
             // Heartbeat to Redis
             try {
-                await redisClient.setEx(
+                await redisClient.setex(
                     HEARTBEAT_KEY,
                     HEARTBEAT_TTL,
                     new Date().toISOString(),

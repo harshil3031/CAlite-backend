@@ -9,8 +9,10 @@ import { importQueue } from '../jobs/csvImport.job.js';
 import { withTenant } from '../lib/tenantDb.js';
 
 // Ensure redis is connected before each operation
+// ioredis handles connection automatically. 
 const ensureRedis = async () => {
-    if (!redisClient.isOpen) {
+    // No-op for ioredis in most cases, or check status
+    if (redisClient.status !== 'ready' && redisClient.status !== 'connecting') {
         await redisClient.connect();
     }
 };
@@ -108,7 +110,7 @@ export class ImportService {
         const sessionKey = `import_session:${firmId}:${sessionId}`;
         // TTL 30 minutes = 1800 seconds
         await ensureRedis();
-        await redisClient.set(sessionKey, JSON.stringify(sessionPayload), { EX: 1800 });
+        await redisClient.set(sessionKey, JSON.stringify(sessionPayload), 'EX', 1800);
 
         logger.info('CSV import validated', {
             firmId,
@@ -120,12 +122,12 @@ export class ImportService {
         });
 
         return {
-            session_id: sessionId,
+            import_session_id: sessionId,
             total_rows: rows.length,
             valid_rows: valid_rows.length,
-            warning_rows: warning_rows.length,
-            error_rows: error_rows.length,
+            skipped_rows: error_rows.length + warning_rows.length,
             errors: errors,
+            warnings: [],
             expires_in: "30 minutes"
         };
     }

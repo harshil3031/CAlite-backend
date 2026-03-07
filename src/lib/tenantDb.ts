@@ -30,8 +30,9 @@ export async function withTenant<T>(
     if (firmId) {
       // SET LOCAL — scoped to this transaction only
       // Cleared automatically on COMMIT
+      // Use set_config to set the local variable with a parameter
       await tx.$executeRaw`
-        SET LOCAL app.current_firm_id = ${firmId}::UUID
+        SELECT set_config('app.current_firm_id', ${firmId}, true)
       `
     }
     // super_admin: firmId is null

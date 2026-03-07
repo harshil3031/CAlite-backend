@@ -27,14 +27,7 @@ const app: Application = express();
 app.use(helmet());
 
 // CORS Configuration - Whitelist from environment with validation
-const ALLOWED_ORIGINS: string[] = [
-    process.env.WEB_APP_URL || 'http://localhost:3000',
-    process.env.MOBILE_APP_SCHEME || 'exp://localhost:8081',
-    ...(process.env.NODE_ENV !== 'production'
-        ? ['http://localhost:3000', 'http://localhost:8081', 'http://localhost:5173']
-        : []
-    )
-].filter(Boolean);
+const ALLOWED_ORIGINS: string[] = env.CORS_WHITELIST.split(',').map(o => o.trim());
 
 app.use(
     cors({

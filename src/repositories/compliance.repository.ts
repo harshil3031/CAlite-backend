@@ -473,7 +473,7 @@ export async function getDashboardRiskSummary(firmId: string) {
 
     // Cache in Redis
     try {
-        await redisClient.setEx(cacheKey, DASHBOARD_CACHE_TTL, JSON.stringify(summary));
+        await redisClient.setex(cacheKey, DASHBOARD_CACHE_TTL, JSON.stringify(summary));
     } catch {
         // Redis down — non-critical
     }
