@@ -64,6 +64,15 @@ export class ComplianceController {
         }
     }
 
+    public async getPlatformSummary(req: Request, res: Response, next: NextFunction): Promise<void> {
+        try {
+            const summary = await complianceService.getPlatformSummary();
+            res.status(200).json({ success: true, data: summary });
+        } catch (error) {
+            next(error);
+        }
+    }
+
     // ── Records ──────────────────────────────────────────────────────────────
 
     public async listRecords(req: Request, res: Response, next: NextFunction): Promise<void> {

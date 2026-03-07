@@ -43,7 +43,9 @@ process.on('uncaughtException', (err) => {
 });
 
 process.on('unhandledRejection', (reason, promise) => {
-    logger.error('Unhandled Rejection', { reason });
+    logger.error('Unhandled Rejection', {
+        reason: reason instanceof Error ? { message: reason.message, stack: reason.stack } : reason
+    });
     process.exit(1);
 });
 

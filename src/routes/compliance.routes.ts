@@ -21,6 +21,13 @@ const router = Router();
 // All compliance routes require authentication
 router.use(authenticate);
 
+// ── Platform Summary (Super Admin) ───────────────────────────────────────────
+router.get(
+    '/platform/summary',
+    requireRole('super_admin'),
+    complianceController.getPlatformSummary,
+);
+
 // ── Templates ────────────────────────────────────────────────────────────────
 // Admin + Staff see subscribed only; Super Admin sees all
 router.get(

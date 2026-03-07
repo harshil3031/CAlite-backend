@@ -214,6 +214,22 @@ export async function unsubscribe(firmId: string, templateId: string) {
     return compRepo.upsertSubscription(firmId, templateId, false, existing.activatedBy);
 }
 
+// ── Super Admin Insights ─────────────────────────────────────────────────────
+export async function getPlatformSummary() {
+    const [totalFirms, totalClients, totalTemplates] = await Promise.all([
+        apiDb.firm.count({ where: { status: 'active' } }),
+        apiDb.client.count({ where: { isDeleted: false, isActive: true } }),
+        apiDb.complianceTemplate.count({ where: { isActive: true } }),
+    ]);
+
+    return {
+        firms: { total: totalFirms },
+        clients: { total: totalClients },
+        templates: { total: totalTemplates },
+        status: 'healthy',
+    };
+}
+
 // ── Record Generation ────────────────────────────────────────────────────────
 
 /**

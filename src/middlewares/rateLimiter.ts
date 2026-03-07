@@ -10,14 +10,15 @@ import { logger } from '../utils/logger.js';
 // ─────────────────────────────────────────
 export const authRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 5,
+    max: process.env.NODE_ENV === 'development' ? 100 : 5,
     keyGenerator: (req) => req.ip || 'unknown',
     store: new RedisStore({
-        sendCommand: (...args: string[]) => redisClient.sendCommand(args),
+        sendCommand: ((...args: string[]) => redisClient.call(args[0], ...args.slice(1))) as any,
         prefix: 'rate:auth:',
     }),
     standardHeaders: true,
     legacyHeaders: false,
+    validate: false,
     handler: (req, res) => {
         logger.warn({
             message: 'Auth rate limit exceeded',
@@ -40,9 +41,10 @@ export const passwordResetLimiter = rateLimit({
     max: 3,
     keyGenerator: (req) => `email:${req.body?.email ?? req.ip}`,
     store: new RedisStore({
-        sendCommand: (...args: string[]) => redisClient.sendCommand(args),
+        sendCommand: ((...args: string[]) => redisClient.call(args[0], ...args.slice(1))) as any,
         prefix: 'rate:reset:',
     }),
+    validate: false,
     handler: (req, res) => {
         res.status(429).json({
             error: 'RATE_LIMITED',
@@ -61,9 +63,10 @@ export const perUserLimiter = rateLimit({
     max: 100,
     keyGenerator: (req) => `user:${req.user?.id ?? req.ip}`,
     store: new RedisStore({
-        sendCommand: (...args: string[]) => redisClient.sendCommand(args),
+        sendCommand: ((...args: string[]) => redisClient.call(args[0], ...args.slice(1))) as any,
         prefix: 'rate:user:',
     }),
+    validate: false,
     standardHeaders: true,
     handler: (req, res) => {
         res.status(429).json({
@@ -88,9 +91,10 @@ export const perFirmLimiter = rateLimit({
     max: FIRM_LIMIT,
     keyGenerator: (req) => `firm:${req.user?.firm_id ?? 'unknown'}`,
     store: new RedisStore({
-        sendCommand: (...args: string[]) => redisClient.sendCommand(args),
+        sendCommand: ((...args: string[]) => redisClient.call(args[0], ...args.slice(1))) as any,
         prefix: 'rate:firm:',
     }),
+    validate: false,
     skip: async (req) => {
         if (!req.user?.firm_id) return false;
         const key = `rate:firm:firm:${req.user.firm_id}`;
@@ -130,9 +134,10 @@ export const reportLimiter = rateLimit({
     max: 10,
     keyGenerator: (req) => `firm:${req.user?.firm_id}`,
     store: new RedisStore({
-        sendCommand: (...args: string[]) => redisClient.sendCommand(args),
+        sendCommand: ((...args: string[]) => redisClient.call(args[0], ...args.slice(1))) as any,
         prefix: 'rate:report:',
     }),
+    validate: false,
     handler: (_, res) =>
         res.status(429).json({
             error: 'RATE_LIMITED',
@@ -146,9 +151,10 @@ export const importLimiter = rateLimit({
     max: 5,
     keyGenerator: (req) => `firm:${req.user?.firm_id}`,
     store: new RedisStore({
-        sendCommand: (...args: string[]) => redisClient.sendCommand(args),
+        sendCommand: ((...args: string[]) => redisClient.call(args[0], ...args.slice(1))) as any,
         prefix: 'rate:import:',
     }),
+    validate: false,
     handler: (_, res) =>
         res.status(429).json({
             error: 'RATE_LIMITED',
@@ -162,9 +168,10 @@ export const uploadLimiter = rateLimit({
     max: 50,
     keyGenerator: (req) => `firm:${req.user?.firm_id}`,
     store: new RedisStore({
-        sendCommand: (...args: string[]) => redisClient.sendCommand(args),
+        sendCommand: ((...args: string[]) => redisClient.call(args[0], ...args.slice(1))) as any,
         prefix: 'rate:upload:',
     }),
+    validate: false,
     handler: (_, res) =>
         res.status(429).json({
             error: 'RATE_LIMITED',

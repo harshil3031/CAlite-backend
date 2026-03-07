@@ -42,7 +42,7 @@ export const updateClientSchema = z.object({
 export const listClientsSchema = z.object({
     search: z.string().optional(),
     entity_type: z.enum(entityTypes).optional(),
-    is_active: z.coerce.boolean().optional(),
+    is_active: z.enum(['true', 'false']).optional().transform(v => v === 'true' ? true : v === 'false' ? false : undefined),
     page: z.coerce.number().min(1).default(1),
     limit: z.coerce.number().min(1).max(100).default(20),
 });

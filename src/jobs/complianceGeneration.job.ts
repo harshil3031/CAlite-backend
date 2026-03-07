@@ -137,7 +137,7 @@ export function scheduleComplianceGeneration(): void {
 
             // Heartbeat
             try {
-                await redisClient.setEx(
+                await redisClient.setex(
                     HEARTBEAT_KEY,
                     HEARTBEAT_TTL,
                     new Date().toISOString(),
