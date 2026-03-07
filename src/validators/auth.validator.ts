@@ -28,3 +28,15 @@ export const resetPasswordSchema = z.object({
         new_password: z.string().min(8, 'New password must be at least 8 characters long').max(100),
     }),
 });
+
+export const acceptInviteSchema = z.object({
+    body: z.object({
+        token: z.string().min(1, 'Token is required'),
+        password: z
+            .string()
+            .min(8, 'Password must be at least 8 characters')
+            .regex(/[A-Z]/, 'Must contain uppercase letter')
+            .regex(/[0-9]/, 'Must contain a number')
+            .max(100),
+    }),
+});

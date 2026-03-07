@@ -207,3 +207,29 @@ export const resetPassword = async (userId: string, tokenId: string, newPassword
         });
     });
 };
+
+export const findInviteToken = async (tokenHash: string) => {
+    return await apiDb.inviteToken.findFirst({
+        where: { tokenHash },
+    });
+};
+
+export const activateUserAndMarkInviteUsed = async (userId: string, inviteTokenId: string, passwordHash: string) => {
+    return await apiDb.$transaction(async (tx: Prisma.TransactionClient) => {
+        // Mark invite token as used
+        await tx.inviteToken.update({
+            where: { id: inviteTokenId },
+            data: { used: true },
+        });
+
+        // Activate user and set password
+        await tx.user.update({
+            where: { id: userId },
+            data: {
+                passwordHash,
+                isActive: true,
+                updatedAt: new Date(),
+            },
+        });
+    });
+};

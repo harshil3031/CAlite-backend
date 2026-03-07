@@ -1,4 +1,5 @@
 import winston from 'winston';
+import { requestContext } from '../middlewares/requestContext.middleware.js';
 
 const { combine, timestamp, json, colorize, printf } = winston.format;
 
@@ -40,8 +41,16 @@ function redactPII(input: any): any {
     );
 }
 
-// Winston format that applies redaction
+// Winston format that applies redaction AND context injection
 const redactFormat = winston.format((info) => {
+  // Inject request context if available (FR-LOG-001, FR-LOG-004)
+  const ctx = requestContext.getStore();
+  if (ctx) {
+    info.correlation_id = ctx.correlationId;
+    info.firm_id = ctx.firmId;
+    info.user_id = ctx.userId;
+  }
+
   if (typeof info.message === 'string') {
     info.message = redactPII(info.message);
   }

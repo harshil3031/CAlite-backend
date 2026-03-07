@@ -166,10 +166,24 @@ export async function bulkCreateRecords(
     records: Prisma.ComplianceRecordCreateManyInput[],
     tx?: Prisma.TransactionClient,
 ) {
-    const db = tx ?? apiDb;
-    return db.complianceRecord.createMany({
-        data: records,
-        skipDuplicates: true, // Idempotent by DB UNIQUE constraint
+    if (tx) {
+        return tx.complianceRecord.createMany({
+            data: records,
+            skipDuplicates: true, // Idempotent by DB UNIQUE constraint
+        });
+    }
+
+    // If no tx provided and records exist, use withTenant for first record's firmId
+    if (records.length === 0) {
+        return { count: 0 };
+    }
+
+    const firmId = records[0].firmId as string;
+    return withTenant(firmId, async (db) => {
+        return db.complianceRecord.createMany({
+            data: records,
+            skipDuplicates: true,
+        });
     });
 }
 

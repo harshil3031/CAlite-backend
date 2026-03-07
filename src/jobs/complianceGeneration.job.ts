@@ -108,6 +108,7 @@ export function scheduleComplianceGeneration(): void {
                                     templateId: template.id,
                                     error: (err as Error).message,
                                     job: 'compliance-generation',
+                                    firm_id: firmId, // Explicit for structured logging
                                 });
                                 recordsSkipped++;
                             }
@@ -118,6 +119,7 @@ export function scheduleComplianceGeneration(): void {
                         firmId,
                         error: (err as Error).message,
                         job: 'compliance-generation',
+                        firm_id: firmId, // Explicit for structured logging
                     });
                 }
             }
