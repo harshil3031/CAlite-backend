@@ -5,8 +5,10 @@ import morgan from 'morgan';
 import cookieParser from 'cookie-parser';
 import { env } from './config/env.js';
 import { correlationIdMiddleware } from './middlewares/correlation.middleware.js';
+import { requestContextMiddleware } from './middlewares/requestContext.middleware.js';
 import { requestLogger } from './middlewares/requestLogger.middleware.js';
 import { globalErrorHandler } from './middlewares/error.middleware.js';
+import { perFirmLimiter, perUserLimiter } from './middlewares/rateLimiter.js';
 import { scheduleRiskRecompute } from './jobs/riskRecompute.job.js';
 import { scheduleComplianceGeneration } from './jobs/complianceGeneration.job.js';
 import { logger } from './utils/logger.js';
@@ -66,6 +68,7 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 // Logging & Correlation ID
 app.use(morgan('dev'));
 app.use(correlationIdMiddleware);
+app.use(requestContextMiddleware); // Must be after correlationId, before routes
 app.use(requestLogger);
 
 // Routes
@@ -73,6 +76,12 @@ app.use(requestLogger);
 app.use(cookieParser());
 app.use('/health', healthRoutes);
 app.use('/api/v1/auth', authRoutes);
+
+// Apply global rate limiters to authenticated routes (FR-RATE-003, FR-RATE-009)
+// perFirmLimiter checks first, then perUserLimiter
+app.use('/api/v1/', perFirmLimiter);
+app.use('/api/v1/', perUserLimiter);
+
 app.use('/api/v1/clients', clientRoutes);
 app.use('/api/v1/import', importRoutes);
 app.use('/api/v1/dashboard', dashboardRoutes);

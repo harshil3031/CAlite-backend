@@ -6,6 +6,7 @@
 import cron from 'node-cron';
 import { apiDb } from '../repositories/prisma.client.js';
 import { redisClient } from '../repositories/redis.client.js';
+import { withTenant } from '../lib/tenantDb.js';
 import { computeAndUpdateRiskBatch } from '../services/riskEngine.service.js';
 import { logger } from '../utils/logger.js';
 
@@ -24,7 +25,7 @@ export function scheduleRiskRecompute(): void {
         logger.info('Risk recompute cron started', { job: 'risk-recompute' });
 
         try {
-            // Load all non-terminal, non-backfilled, non-deleted records
+            // Load all non-terminal, non-backfilled, non-deleted records with firmId
             const records = await apiDb.complianceRecord.findMany({
                 where: {
                     status: { notIn: ['filed', 'waived'] },
@@ -33,6 +34,7 @@ export function scheduleRiskRecompute(): void {
                 },
                 select: {
                     id: true,
+                    firmId: true,
                     dueDate: true,
                     status: true,
                     riskLevel: true,
@@ -42,11 +44,51 @@ export function scheduleRiskRecompute(): void {
                 },
             });
 
-            const stats = await computeAndUpdateRiskBatch(records);
+            // Group records by firmId for tenant context isolation
+            const recordsByFirm = new Map<string, typeof records>();
+            for (const record of records) {
+                if (!recordsByFirm.has(record.firmId)) {
+                    recordsByFirm.set(record.firmId, []);
+                }
+                recordsByFirm.get(record.firmId)!.push(record);
+            }
+
+            let totalEvaluated = 0;
+            let totalUpdated = 0;
+            let totalUnchanged = 0;
+
+            // Process each firm's records in its own tenant context
+            for (const [firmId, firmRecords] of recordsByFirm) {
+                try {
+                    await withTenant(firmId, async () => {
+                        const stats = await computeAndUpdateRiskBatch(firmRecords);
+                        totalEvaluated += stats.evaluated;
+                        totalUpdated += stats.updated;
+                        totalUnchanged += stats.unchanged;
+                        
+                        logger.info('Risk recompute completed for firm', {
+                            firmId,
+                            ...stats,
+                            job: 'risk-recompute',
+                        });
+                    });
+                } catch (err) {
+                    // Log firm-specific error but continue processing other firms
+                    logger.error('Risk recompute failed for firm', {
+                        firmId,
+                        error: (err as Error).message,
+                        job: 'risk-recompute',
+                    });
+                }
+            }
+
             const duration = Date.now() - startTime;
 
             logger.info('Risk recompute cron completed', {
-                ...stats,
+                evaluated: totalEvaluated,
+                updated: totalUpdated,
+                unchanged: totalUnchanged,
+                firmsProcessed: recordsByFirm.size,
                 duration_ms: duration,
                 job: 'risk-recompute',
             });

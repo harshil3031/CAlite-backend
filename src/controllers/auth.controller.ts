@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { AppError } from '../utils/appError.js';
 import { logger } from '../utils/logger.js';
 import * as authService from '../services/auth.service.js';
-import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema } from '../validators/auth.validator.js';
+import { registerSchema, loginSchema, forgotPasswordSchema, resetPasswordSchema, acceptInviteSchema } from '../validators/auth.validator.js';
 
 const setRefreshCookie = (res: Response, token: string, expires: Date) => {
     res.cookie('refreshToken', token, {
@@ -180,6 +180,25 @@ export const resetPassword = async (req: Request, res: Response, next: NextFunct
         res.status(200).json({
             success: true,
             message: 'Password reset successfully. Please log in.',
+        });
+    } catch (err) {
+        next(err);
+    }
+};
+
+export const acceptInvite = async (req: Request, res: Response, next: NextFunction) => {
+    try {
+        const parsed = acceptInviteSchema.safeParse({ body: req.body });
+        if (!parsed.success) {
+            const issue = parsed.error.issues[0];
+            throw new AppError('VALIDATION_ERROR', issue.message, 400, (issue.path[1] || '').toString());
+        }
+
+        const result = await authService.acceptInviteService(parsed.data.body);
+
+        res.status(200).json({
+            success: true,
+            message: result.message,
         });
     } catch (err) {
         next(err);

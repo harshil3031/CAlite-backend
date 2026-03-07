@@ -244,3 +244,38 @@ export const resetPasswordService = async (payload: any) => {
     // Reset password (handles transaction, token marking, user update, and session invalidation via token_version increment)
     await authRepo.resetPassword(resetTokenRecord.userId, resetTokenRecord.id, newPasswordHash);
 };
+
+export const acceptInviteService = async (payload: any) => {
+    const { token, password } = payload;
+
+    // 1. Hash the raw token
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+    // 2. Find invite token
+    const inviteToken = await authRepo.findInviteToken(tokenHash);
+
+    if (!inviteToken || inviteToken.used || inviteToken.expiresAt.getTime() < Date.now()) {
+        throw new AppError('GONE', 'Invite link has expired or already been used.', 410);
+    }
+
+    // 3. Load the user
+    const user = await authRepo.findUserById(inviteToken.userId);
+
+    if (!user) {
+        throw new AppError('NOT_FOUND', 'User not found.', 404);
+    }
+
+    if (user.isActive) {
+        throw new AppError('CONFLICT', 'Account already activated.', 409);
+    }
+
+    // 4. Hash new password
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    // 5. Execute in transaction - activate user and mark token as used
+    await authRepo.activateUserAndMarkInviteUsed(inviteToken.userId, inviteToken.id, passwordHash);
+
+    return {
+        message: 'Account activated. You can now log in.',
+    };
+};
