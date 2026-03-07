@@ -23,6 +23,10 @@ model Firm {
   users            User[]
   userDeviceTokens UserDeviceToken[]
   clients          Client[]
+  complianceSubscriptions FirmComplianceSubscription[]
+  complianceRecords       ComplianceRecord[]
+  worklogs                Worklog[]
+  invoices                Invoice[]
 
   @@index([status], map: "idx_firms_status")
   @@index([subscriptionTier, status], map: "idx_firms_subscription")
@@ -60,6 +64,7 @@ model User {
   clientsUpdated      Client[]             @relation("ClientUpdatedBy")
   clientsDeactivated  Client[]             @relation("ClientDeactivatedBy")
   clientsDeleted      Client[]             @relation("ClientDeletedBy")
+  worklogs            Worklog[]
 
   @@index([email], map: "idx_users_email")
   @@index([firmId, role], map: "idx_users_firm_role")
@@ -146,6 +151,183 @@ model Client {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
 
+  complianceRecords ComplianceRecord[]
+  worklogs          Worklog[]
+  invoices          Invoice[]
+
   @@unique([firmId, pan], map: "uq_firm_pan")
   @@map("clients")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// M03 — Compliance Engine Models
+// ─────────────────────────────────────────────────────────────────────────────
+
+model ComplianceTemplate {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                  String    @db.VarChar(200)
+  shortCode             String    @unique @map("short_code") @db.VarChar(50)
+  authority             String    @db.VarChar(100)
+  frequency             String    @db.VarChar(20) // monthly | quarterly | half_yearly | annually | one_time
+  dueDay                Int?      @map("due_day")
+  dueMonthOffset        Int?      @map("due_month_offset")
+  applicableEntityTypes String[]  @map("applicable_entity_types")
+  version               Int       @default(1)
+  isActive              Boolean   @default(true) @map("is_active")
+  effectiveFrom         DateTime  @map("effective_from") @db.Date
+  effectiveUntil        DateTime? @map("effective_until") @db.Date
+  countryCode           String    @default("IN") @map("country_code") @db.VarChar(5)
+  notes                 String?   @db.Text
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  versions              ComplianceTemplateVersion[]
+  subscriptions         FirmComplianceSubscription[]
+  complianceRecords     ComplianceRecord[]
+
+  @@map("compliance_templates")
+}
+
+model ComplianceTemplateVersion {
+  id                String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  templateId        String   @map("template_id") @db.Uuid
+  template          ComplianceTemplate @relation(fields: [templateId], references: [id])
+  version           Int
+  changeDescription String   @map("change_description") @db.Text
+  changedBy         String   @map("changed_by") @db.VarChar(255)
+  changedAt         DateTime @default(now()) @map("changed_at") @db.Timestamptz
+  oldDueDay         Int?     @map("old_due_day")
+  newDueDay         Int?     @map("new_due_day")
+  snapshot          Json
+
+  @@unique([templateId, version], map: "uq_template_version")
+  @@map("compliance_template_versions")
+}
+
+model FirmComplianceSubscription {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId      String   @map("firm_id") @db.Uuid
+  firm        Firm     @relation(fields: [firmId], references: [id])
+  templateId  String   @map("template_id") @db.Uuid
+  template    ComplianceTemplate @relation(fields: [templateId], references: [id])
+  isActive    Boolean  @default(true) @map("is_active")
+  activatedAt DateTime @default(now()) @map("activated_at") @db.Timestamptz
+  activatedBy String   @map("activated_by") @db.Uuid
+
+  @@unique([firmId, templateId], map: "uq_firm_template_subscription")
+  @@map("firm_compliance_subscriptions")
+}
+
+model ComplianceRecord {
+  id                    String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId                String    @map("firm_id") @db.Uuid
+  firm                  Firm      @relation(fields: [firmId], references: [id])
+  clientId              String    @map("client_id") @db.Uuid
+  client                Client    @relation(fields: [clientId], references: [id])
+  templateId            String    @map("template_id") @db.Uuid
+  template              ComplianceTemplate @relation(fields: [templateId], references: [id])
+  templateVersion       Int       @map("template_version")
+  periodLabel           String    @map("period_label") @db.VarChar(50)
+  periodStart           DateTime  @map("period_start") @db.Date
+  periodEnd             DateTime  @map("period_end") @db.Date
+  dueDate               DateTime  @map("due_date") @db.Date
+  dueDateOverridden     Boolean   @default(false) @map("due_date_overridden")
+  originalDueDate       DateTime  @map("original_due_date") @db.Date
+  dueDateOverrideReason String?   @map("due_date_override_reason") @db.Text
+  assignedTo            String?   @map("assigned_to") @db.Uuid
+  status                String    @default("not_started") @db.VarChar(30)
+  waiveReason           String?   @map("waive_reason") @db.Text
+  riskLevel             String    @default("green") @map("risk_level") @db.VarChar(10)
+  daysRemaining         Int?      @map("days_remaining")
+  isAutoGenerated       Boolean   @default(false) @map("is_auto_generated")
+  isBackfilled          Boolean   @default(false) @map("is_backfilled")
+  isLocked              Boolean   @default(false) @map("is_locked")
+  filedAt               DateTime? @map("filed_at") @db.Timestamptz
+  filedBy               String?   @map("filed_by") @db.Uuid
+  filedOnDate           DateTime? @map("filed_on_date") @db.Date
+  ackNumber             String?   @map("ack_number") @db.VarChar(100)
+  portalReference       String?   @map("portal_reference") @db.VarChar(200)
+  evidenceUrl           String?   @map("evidence_url") @db.Text
+  lastUnlockedAt        DateTime? @map("last_unlocked_at") @db.Timestamptz
+  lastUnlockedBy        String?   @map("last_unlocked_by") @db.Uuid
+  lastUnlockReason      String?   @map("last_unlock_reason") @db.Text
+  isDeleted             Boolean   @default(false) @map("is_deleted")
+  deletedAt             DateTime? @map("deleted_at") @db.Timestamptz
+  deletedBy             String?   @map("deleted_by") @db.Uuid
+  createdAt             DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt             DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([firmId, clientId, templateId, periodLabel], map: "uq_compliance_record")
+  @@index([firmId, status], map: "idx_cr_firm_status")
+  @@index([firmId, riskLevel], map: "idx_cr_firm_risk")
+  @@index([firmId, dueDate], map: "idx_cr_firm_due_date")
+  @@index([firmId, clientId], map: "idx_cr_firm_client")
+  @@map("compliance_records")
+}
+
+model TimelineEvent {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId        String   @map("firm_id") @db.Uuid
+  clientId      String?  @map("client_id") @db.Uuid
+  eventType     String   @map("event_type") @db.VarChar(100)
+  entityType    String   @map("entity_type") @db.VarChar(50)
+  entityId      String   @map("entity_id") @db.Uuid
+  payload       Json
+  integrityHash String   @map("integrity_hash") @db.VarChar(64)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([firmId, entityId], map: "idx_te_firm_entity")
+  @@index([firmId, clientId], map: "idx_te_firm_client")
+  @@map("timeline_events")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// M02 — Worklogs & Timesheets
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Worklog {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId    String   @map("firm_id") @db.Uuid
+  firm      Firm     @relation(fields: [firmId], references: [id])
+  clientId  String   @map("client_id") @db.Uuid
+  client    Client   @relation(fields: [clientId], references: [id])
+  userId    String   @map("user_id") @db.Uuid
+  date      DateTime @db.Date
+  hours     Float
+  notes     String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([firmId, date], map: "idx_worklogs_firm_date")
+  @@index([firmId, clientId], map: "idx_worklogs_firm_client")
+  @@index([firmId, userId], map: "idx_worklogs_firm_user")
+  @@map("worklogs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// M06 — Billing & Invoices
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Invoice {
+  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  firmId         String    @map("firm_id") @db.Uuid
+  firm           Firm      @relation(fields: [firmId], references: [id])
+  clientId       String    @map("client_id") @db.Uuid
+  client         Client    @relation(fields: [clientId], references: [id])
+  invoiceNumber  String    @map("invoice_number") @db.VarChar(50)
+  amount         Decimal   @db.Decimal(15, 2)
+  taxAmount      Decimal   @default(0) @map("tax_amount") @db.Decimal(15, 2)
+  totalAmount    Decimal   @map("total_amount") @db.Decimal(15, 2)
+  status         String    @default("draft") @db.VarChar(20) // draft | sent | paid | cancelled
+  dueDate        DateTime? @map("due_date") @db.Date
+  issuedAt       DateTime? @map("issued_at") @db.Timestamptz
+  notes          String?   @db.Text
+  items          Json?     // List of line items
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@unique([firmId, invoiceNumber], map: "uq_firm_invoice_number")
+  @@index([firmId, clientId], map: "idx_invoices_firm_client")
+  @@index([firmId, status], map: "idx_invoices_firm_status")
+  @@map("invoices")
 }

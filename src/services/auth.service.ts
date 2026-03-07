@@ -5,6 +5,7 @@ import { generateAccessToken, generateRefreshToken, hashToken } from '../utils/t
 import crypto from 'crypto';
 import { emailService } from '../utils/emailService.js';
 import { env } from '../config/env.js';
+import { withTenant } from '../lib/tenantDb.js';
 
 export const registerService = async (payload: any) => {
     const { firm_name, full_name, email, password } = payload;
@@ -62,7 +63,9 @@ export const registerService = async (payload: any) => {
     const refreshTokenData = generateRefreshToken();
 
     // Save refresh token
-    await authRepo.storeRefreshToken(user.id, refreshTokenData.tokenHash, refreshTokenData.expiresAt);
+    await withTenant(firm.id, async () => {
+        await authRepo.storeRefreshToken(user.id, refreshTokenData.tokenHash, refreshTokenData.expiresAt);
+    });
 
     return {
         accessToken,
@@ -103,7 +106,9 @@ export const loginService = async (payload: any) => {
             lockedUntil.setMinutes(lockedUntil.getMinutes() + 15);
         }
 
-        await authRepo.updateFailedLogin(user.id, newAttempts, lockedUntil);
+        await withTenant(user.firmId, async () => {
+            await authRepo.updateFailedLogin(user.id, newAttempts, lockedUntil);
+        });
 
         if (lockedUntil) {
             throw new AppError('UNAUTHORIZED', 'Account locked due to 5 failed attempts. Try again in 15 minutes.', 401);
@@ -112,7 +117,9 @@ export const loginService = async (payload: any) => {
     }
 
     // Success login
-    await authRepo.resetLoginAttemptsAndSetLastLogin(user.id);
+    await withTenant(user.firmId, async () => {
+        await authRepo.resetLoginAttemptsAndSetLastLogin(user.id);
+    });
 
     // Generate tokens
     const tokenPayload = {
@@ -125,7 +132,9 @@ export const loginService = async (payload: any) => {
     const accessToken = generateAccessToken(tokenPayload);
     const refreshTokenData = generateRefreshToken();
 
-    await authRepo.storeRefreshToken(user.id, refreshTokenData.tokenHash, refreshTokenData.expiresAt);
+    await withTenant(user.firmId, async () => {
+        await authRepo.storeRefreshToken(user.id, refreshTokenData.tokenHash, refreshTokenData.expiresAt);
+    });
 
     return {
         accessToken,
@@ -160,7 +169,9 @@ export const refreshService = async (rawRefreshToken: string) => {
     }
 
     // Revoke old token
-    await authRepo.revokeRefreshToken(storedToken.id);
+    await withTenant(user.firmId, async () => {
+        await authRepo.revokeRefreshToken(storedToken.id);
+    });
 
     // Generate new tokens
     const tokenPayload = {
@@ -173,7 +184,9 @@ export const refreshService = async (rawRefreshToken: string) => {
     const accessToken = generateAccessToken(tokenPayload);
     const newRefreshTokenData = generateRefreshToken();
 
-    await authRepo.storeRefreshToken(user.id, newRefreshTokenData.tokenHash, newRefreshTokenData.expiresAt);
+    await withTenant(user.firmId, async () => {
+        await authRepo.storeRefreshToken(user.id, newRefreshTokenData.tokenHash, newRefreshTokenData.expiresAt);
+    });
 
     return {
         accessToken,

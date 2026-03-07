@@ -34,6 +34,18 @@ export class FirmController {
             next(err);
         }
     }
+
+    async getAllFirms(req: Request, res: Response, next: NextFunction) {
+        try {
+            const firms = await firmService.getAllFirms();
+            res.status(200).json({
+                success: true,
+                data: { firms },
+            });
+        } catch (err) {
+            next(err);
+        }
+    }
 }
 
 export const firmController = new FirmController();

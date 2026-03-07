@@ -6,6 +6,7 @@ import { AppError } from '../utils/appError.js';
 import { v4 as uuidv4 } from 'uuid';
 import { logger } from '../utils/logger.js';
 import { importQueue } from '../jobs/csvImport.job.js';
+import { withTenant } from '../lib/tenantDb.js';
 
 // Ensure redis is connected before each operation
 const ensureRedis = async () => {
@@ -34,7 +35,9 @@ export class ImportService {
         // we can fetch ALL pans existing in the db for this firm.
         // Or we can just extract pans from rows and use `findExistingPANs`
         const pansInFile = rows.map(r => typeof r.pan === 'string' ? r.pan.toUpperCase() : null).filter(Boolean) as string[];
-        const existingPANs = await importRepository.findExistingPANs(firmId, pansInFile);
+        const existingPANs = await withTenant(firmId, async () => {
+            return importRepository.findExistingPANs(firmId, pansInFile);
+        });
 
         const valid_rows: any[] = [];
         const warning_rows: any[] = [];
@@ -152,7 +155,9 @@ export class ImportService {
 
         if (validRows.length <= 100) {
             // Synchronous commit
-            await importRepository.bulkCreateClients(firmId, validRows, importBatchId, userId);
+            await withTenant(firmId, async () => {
+                return importRepository.bulkCreateClients(firmId, validRows, importBatchId, userId);
+            });
             await ensureRedis();
             await redisClient.del(sessionKey);
 

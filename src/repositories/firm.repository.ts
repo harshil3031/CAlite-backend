@@ -35,6 +35,24 @@ export class FirmRepository {
             },
         });
     }
+
+    async getAllFirms() {
+        return await apiDb.firm.findMany({
+            select: {
+                id: true,
+                name: true,
+                contactEmail: true,
+                phone: true,
+                subscriptionTier: true,
+                status: true,
+                trialEndsAt: true,
+                createdAt: true,
+            },
+            orderBy: {
+                createdAt: 'desc',
+            },
+        });
+    }
 }
 
 export const firmRepository = new FirmRepository();

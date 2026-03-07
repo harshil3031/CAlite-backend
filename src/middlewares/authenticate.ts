@@ -47,6 +47,19 @@ export const authenticate = async (req: Request, res: Response, next: NextFuncti
             return next(new AppError('INVALID_TOKEN', 'Session invalidated. Please log in again.', 401));
         }
 
+        if (user.role === 'super_admin') {
+            req.user = {
+                id: user.id,
+                email: user.email,
+                full_name: user.fullName,
+                role: user.role,
+                firm_id: null,
+                token_version: Number(user.tokenVersion),
+            };
+            req.firmId = null as any; // Using `as any` because TS types might expect string, but we handle it
+            return next();
+        }
+
         if (!user.firmId || user.firmId !== firmId) {
             return next(new AppError('UNAUTHORIZED', 'Invalid authentication. Please log in again.', 401));
         }
