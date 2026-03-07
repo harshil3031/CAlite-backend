@@ -1,13 +1,15 @@
-import { apiDb } from './prisma.client.js';
 import { Prisma } from '@prisma/client';
+import { withTenant } from '../lib/tenantDb.js';
 
 export class ClientRepository {
     async create(firmId: string, data: Prisma.ClientUncheckedCreateInput) {
-        return apiDb.client.create({
-            data: {
-                ...data,
-                firmId,
-            },
+        return withTenant(firmId, async (tx) => {
+            return tx.client.create({
+                data: {
+                    ...data,
+                    firmId,
+                },
+            });
         });
     }
 
@@ -40,67 +42,81 @@ export class ClientRepository {
             ];
         }
 
-        const [clients, total] = await apiDb.$transaction([
-            apiDb.client.findMany({
-                where,
-                skip,
-                take: limit,
-                orderBy: { createdAt: 'desc' },
-            }),
-            apiDb.client.count({ where }),
-        ]);
+        const [clients, total] = await withTenant(firmId, async (tx) => {
+            return Promise.all([
+                tx.client.findMany({
+                    where,
+                    skip,
+                    take: limit,
+                    orderBy: { createdAt: 'desc' },
+                }),
+                tx.client.count({ where }),
+            ]);
+        });
 
         return { clients, total, page, limit };
     }
 
     async findById(firmId: string, clientId: string) {
-        return apiDb.client.findFirst({
-            where: {
-                id: clientId,
-                firmId,
-                isDeleted: false,
-            },
+        return withTenant(firmId, async (tx) => {
+            return tx.client.findFirst({
+                where: {
+                    id: clientId,
+                    firmId,
+                    isDeleted: false,
+                },
+            });
         });
     }
 
     async findByPan(firmId: string, pan: string) {
-        return apiDb.client.findFirst({
-            where: {
-                firmId,
-                pan,
-                isDeleted: false,
-            },
+        return withTenant(firmId, async (tx) => {
+            return tx.client.findFirst({
+                where: {
+                    firmId,
+                    pan,
+                    isDeleted: false,
+                },
+            });
         });
     }
 
     async update(firmId: string, clientId: string, data: Partial<Prisma.ClientUpdateInput>) {
-        return apiDb.client.update({
-            where: {
-                id: clientId,
-            },
-            data,
+        return withTenant(firmId, async (tx) => {
+            return tx.client.updateMany({
+                where: {
+                    id: clientId,
+                    firmId,
+                    isDeleted: false,
+                },
+                data,
+            });
         });
     }
 
     async deactivate(firmId: string, clientId: string, deactivatedById: string) {
-        return apiDb.client.update({
-            where: { id: clientId },
-            data: {
-                isActive: false,
-                deactivatedAt: new Date(),
-                deactivatedBy: { connect: { id: deactivatedById } },
-            },
+        return withTenant(firmId, async (tx) => {
+            return tx.client.updateMany({
+                where: { id: clientId, firmId, isDeleted: false },
+                data: {
+                    isActive: false,
+                    deactivatedAt: new Date(),
+                    deactivatedById,
+                },
+            });
         });
     }
 
     async reactivate(firmId: string, clientId: string) {
-        return apiDb.client.update({
-            where: { id: clientId },
-            data: {
-                isActive: true,
-                deactivatedAt: null,
-                deactivatedBy: { disconnect: true },
-            },
+        return withTenant(firmId, async (tx) => {
+            return tx.client.updateMany({
+                where: { id: clientId, firmId, isDeleted: false },
+                data: {
+                    isActive: true,
+                    deactivatedAt: null,
+                    deactivatedById: null,
+                },
+            });
         });
     }
 }

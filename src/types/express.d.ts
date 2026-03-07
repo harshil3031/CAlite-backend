@@ -8,7 +8,7 @@ declare global {
                 email: string;
                 full_name: string;
                 role: string;
-                firm_id: string;
+                firm_id: string | null;
                 token_version: number;
             };
         }

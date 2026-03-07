@@ -1,9 +1,10 @@
-import app from './app.js';
+import { app, registerCronJobs } from './app.js';
 import { env } from './config/env.js';
 import { connectDb } from './repositories/prisma.client.js';
 import { connectRedis } from './repositories/redis.client.js';
 import { logger } from './utils/logger.js';
 import { initImportWorker } from './jobs/csvImport.job.js';
+import { initTemplatePropagationWorker } from './jobs/templatePropagation.job.js';
 
 const startServer = async () => {
     try {
@@ -15,9 +16,15 @@ const startServer = async () => {
 
         // 3. Start Bull Queue Workers
         initImportWorker();
+        initTemplatePropagationWorker();
         logger.info('Background workers initialized');
 
-        // 4. Start Express server
+        // 4. Register Cron Jobs (not in test mode)
+        if (env.NODE_ENV !== 'test') {
+            registerCronJobs();
+        }
+
+        // 5. Start Express server
         const port = env.PORT || 4000;
         app.listen(port, () => {
             logger.info(`Server is running in ${env.NODE_ENV} mode on port ${port}`);
@@ -41,3 +48,4 @@ process.on('unhandledRejection', (reason, promise) => {
 });
 
 startServer();
+

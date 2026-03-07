@@ -2,7 +2,7 @@ import { Client } from '@prisma/client';
 import { clientRepository } from '../repositories/client.repository.js';
 import { AppError } from '../utils/appError.js';
 import { logger } from '../utils/logger.js';
-import { apiDb } from '../repositories/prisma.client.js';
+import { withTenant } from '../lib/tenantDb.js';
 
 export interface ClientDTO {
     id: string;
@@ -40,7 +40,7 @@ const toClientDTO = (client: Client): ClientDTO => {
 
 export class ClientService {
     async createClient(firmId: string, data: any, userId: string, correlationId?: string): Promise<ClientDTO> {
-        return await apiDb.$transaction(async (tx) => {
+        return await withTenant(firmId, async (tx) => {
             const panUpperCase = data.pan.toUpperCase();
 
             // Check for duplicate PAN within firm
@@ -79,6 +79,29 @@ export class ClientService {
                 },
             });
 
+            // M03 Integration: Generate compliance records in SAME transaction (AD-06)
+            // If this fails, client creation also rolls back
+            try {
+                const { generateRecordsForClient } = await import('./compliance.service.js');
+                await generateRecordsForClient(
+                    firmId,
+                    newClient.id,
+                    newClient.entityType,
+                    userId,
+                    tx,
+                );
+            } catch (complianceErr) {
+                // Log but don't swallow — let the transaction handle it
+                logger.warn('Compliance record generation failed during client creation', {
+                    firmId,
+                    clientId: newClient.id,
+                    error: (complianceErr as Error).message,
+                    correlationId,
+                });
+                // Re-throw to roll back the entire transaction
+                throw complianceErr;
+            }
+
             logger.info('Client created successfully', {
                 firmId,
                 clientId: newClient.id,
@@ -93,7 +116,9 @@ export class ClientService {
         const page = filters.page ? parseInt(filters.page, 10) : 1;
         const limit = filters.limit ? parseInt(filters.limit, 10) : 20;
 
-        const result = await clientRepository.findAll(firmId, filters, page, limit);
+        const result = await withTenant(firmId, async () => {
+            return clientRepository.findAll(firmId, filters, page, limit);
+        });
 
         return {
             clients: result.clients.map(toClientDTO),
@@ -104,7 +129,9 @@ export class ClientService {
     }
 
     async getClientById(firmId: string, clientId: string): Promise<ClientDTO> {
-        const client = await clientRepository.findById(firmId, clientId);
+        const client = await withTenant(firmId, async () => {
+            return clientRepository.findById(firmId, clientId);
+        });
 
         if (!client) {
             throw new AppError('NOT_FOUND', 'Client not found.', 404);
@@ -114,7 +141,7 @@ export class ClientService {
     }
 
     async updateClient(firmId: string, clientId: string, data: any, userId: string): Promise<ClientDTO> {
-        return await apiDb.$transaction(async (tx) => {
+        return await withTenant(firmId, async (tx) => {
             const client = await tx.client.findFirst({
                 where: { id: clientId, firmId, isDeleted: false },
             });
@@ -146,7 +173,7 @@ export class ClientService {
     }
 
     async deactivateClient(firmId: string, clientId: string, userId: string): Promise<ClientDTO> {
-        return await apiDb.$transaction(async (tx) => {
+        return await withTenant(firmId, async (tx) => {
             const client = await tx.client.findFirst({
                 where: { id: clientId, firmId, isDeleted: false },
             });
@@ -173,7 +200,7 @@ export class ClientService {
     }
 
     async reactivateClient(firmId: string, clientId: string): Promise<ClientDTO> {
-        return await apiDb.$transaction(async (tx) => {
+        return await withTenant(firmId, async (tx) => {
             const client = await tx.client.findFirst({
                 where: { id: clientId, firmId, isDeleted: false },
             });

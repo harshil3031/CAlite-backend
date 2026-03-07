@@ -25,6 +25,10 @@ export class FirmService {
 
         return updatedFirm;
     }
+
+    async getAllFirms() {
+        return await firmRepository.getAllFirms();
+    }
 }
 
 export const firmService = new FirmService();

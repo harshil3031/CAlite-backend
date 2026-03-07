@@ -9,24 +9,31 @@ async function main() {
         const trialEndsAt = new Date();
         trialEndsAt.setDate(trialEndsAt.getDate() + 14);
 
-        const firm = await tx.firm.create({
-            data: {
-                name: 'Test CA Firm',
-                subscriptionTier: 'trial',
-                status: 'active',
-                trialEndsAt: trialEndsAt,
-                invoicePrefix: 'TESTC',
-                contactEmail: 'admin@testca.com',
-            },
+        let firm = await tx.firm.findFirst({
+            where: { contactEmail: 'admin@testca.com' }
         });
 
-        console.log(`✅ Firm created: ${firm.name} (${firm.id})`);
+        if (!firm) {
+            firm = await tx.firm.create({
+                data: {
+                    name: 'Test CA Firm',
+                    subscriptionTier: 'trial',
+                    status: 'active',
+                    trialEndsAt: trialEndsAt,
+                    invoicePrefix: 'TESTC',
+                    contactEmail: 'admin@testca.com',
+                },
+            });
+        }
+        console.log(`✅ Firm generated/checked: ${firm.name} (${firm.id})`);
 
         // 2. Create Admin User
         const passwordHash = await bcrypt.hash('Test@1234', 12);
 
-        const user = await tx.user.create({
-            data: {
+        const user = await tx.user.upsert({
+            where: { email: 'admin@testca.com' },
+            update: { passwordHash, role: 'admin' },
+            create: {
                 firmId: firm.id,
                 email: 'admin@testca.com',
                 fullName: 'Admin User',
@@ -36,7 +43,23 @@ async function main() {
             },
         });
 
-        console.log(`✅ User created: ${user.email} (${user.id})`);
+        console.log(`✅ User UPSERTED: ${user.email} (${user.id})`);
+
+        // 3. Create Super Admin User
+        const superAdmin = await tx.user.upsert({
+            where: { email: 'superadmin@calite.com' },
+            update: { passwordHash, role: 'super_admin', firmId: null },
+            create: {
+                email: 'superadmin@calite.com',
+                fullName: 'Super Admin',
+                passwordHash: (await bcrypt.hash('Admin@123', 12)).toString(),
+                role: 'super_admin',
+                isActive: true,
+                firmId: null, // Super admins don't necessarily belong to a CA firm
+            },
+        });
+
+        console.log(`✅ Super Admin UPSERTED: ${superAdmin.email} (${superAdmin.id})`);
     });
 }
 

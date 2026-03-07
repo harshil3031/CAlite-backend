@@ -49,5 +49,5 @@ export interface DashboardSummaryDTO {
     recent_activity: null; // Layer 4
     tasks: TaskStats;
     generated_at: string;
-    firm_id: string;
+    firm_id: string | null;
 }

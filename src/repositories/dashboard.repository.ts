@@ -14,7 +14,19 @@ const ALL_ENTITY_TYPES: (keyof EntityTypeBreakdown)[] = [
 ];
 
 export class DashboardRepository {
-    async getClientStats(firmId: string) {
+    async getClientStats(firmId: string | null) {
+        if (!firmId) {
+            return {
+                total: 0,
+                active: 0,
+                inactive: 0,
+                by_entity_type: ALL_ENTITY_TYPES.reduce<Record<string, number>>((acc, type) => {
+                    acc[type] = 0;
+                    return acc;
+                }, {}) as unknown as EntityTypeBreakdown,
+            };
+        }
+
         // Run both queries in parallel — never sequential (performance constraint)
         const [countResult, entityTypeResult] = await Promise.all([
             // Query 1 — total / active / inactive counts via raw SQL for conditional aggregation

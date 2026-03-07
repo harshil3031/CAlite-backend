@@ -13,4 +13,7 @@ router.get('/me', requireRole('admin', 'staff'), firmController.getMe);
 // Only ADMIN can update firm details
 router.patch('/me', requireRole('admin'), firmController.updateMe);
 
+// Only SUPER_ADMIN can view all firms
+router.get('/', requireRole('super_admin'), firmController.getAllFirms);
+
 export default router;
